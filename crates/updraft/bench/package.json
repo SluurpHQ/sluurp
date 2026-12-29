@@ -1,0 +1,14 @@
+{
+  "name": "updraft-bench",
+  "private": true,
+  "type": "module",
+  "description": "Tailwind v4 itself, on the same work as updraft's benchmark (examples/bench.rs).",
+  "dependencies": {
+    "@tailwindcss/node": "4.3.3",
+    "@tailwindcss/oxide": "4.3.3",
+    "tailwindcss": "4.3.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.3"
+  }
+}

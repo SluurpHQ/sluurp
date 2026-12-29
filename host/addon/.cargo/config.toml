@@ -1,0 +1,13 @@
+# Link with the LLD that ships with the toolchain, rather than Microsoft's
+# link.exe. Linking is most of what an incremental rebuild of this project
+# costs - the code is compiled once, and then the server and the test binary
+# are each linked against every dependency - and LLD does that work faster.
+#
+# rust-lld.exe is part of every Rust install, so this needs nothing extra.
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"
+
+# SQLite with its pre-update hook, for a swarm to see every row change as it is made (src/swarm/data.rs).
+# A compile flag rather than rusqlite's preupdate_hook feature, which needs libclang at build time.
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_ENABLE_PREUPDATE_HOOK -DSQLITE_ENABLE_DBPAGE_VTAB"

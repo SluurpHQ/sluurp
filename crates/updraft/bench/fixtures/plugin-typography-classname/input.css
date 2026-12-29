@@ -1,0 +1,4 @@
+@import "tailwindcss";
+@plugin "../../plugins/node_modules/@tailwindcss/typography" {
+  className: wysiwyg;
+}

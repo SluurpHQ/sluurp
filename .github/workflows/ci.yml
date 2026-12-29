@@ -1,0 +1,267 @@
+name: CI
+
+# Run by hand only (Actions > CI > Run workflow): pushes and pull requests don't start it.
+on:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  # A failing build should say so quickly rather than printing a wall of
+  # backtrace, but a failing *test* is worth a backtrace.
+  RUST_BACKTRACE: 1
+
+jobs:
+  test:
+    # Both platforms on purpose. Real bugs here have been platform-specific:
+    # git leaves read-only files that only Windows refuses to delete, and paths
+    # differ enough that a Linux-only run would have missed it.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    name: test (${{ matrix.os }})
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Twist, beside Sluurp
+        run: git clone --depth 1 https://github.com/SluurpHQ/twist.git ../twist
+
+      - name: Show toolchain
+        run: |
+          rustc --version
+          cargo --version
+
+      # libgit2 links the system OpenSSL on Linux; Windows uses its own TLS
+      # stack and needs nothing. Present on the runner image already, but
+      # naming it means a missing header fails here with an obvious message
+      # rather than deep inside a build script.
+      - name: Install native build dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev
+
+      # Three C libraries are built from source — SQLite, libgit2 and QuickJS —
+      # so an uncached run is slow and a cached one is not. Dependencies only:
+      # caching the whole target directory once made saving the cache take
+      # longer than the tests, and filled the Linux runner's disk.
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --locked --all-targets
+
+      - name: Test
+        run: cargo test --locked
+
+  browser:
+    # A third job rather than a step on `test`: these failures are a different
+    # kind — a component's class name, a contrast ratio, a missing ARIA
+    # attribute — and naming the job says so without reading the log.
+    runs-on: ubuntu-latest
+    name: browser
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Twist, beside Sluurp
+        run: git clone --depth 1 https://github.com/SluurpHQ/twist.git ../twist
+
+      - name: Install native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev
+
+      # Dependencies only: the workspace's own artefacts are pruned, which is
+      # what keeps saving the cache from outlasting the tests themselves.
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ubuntu-latest-browser
+
+      # Release, because the tests start the binary per instance and a debug
+      # build's startup dominates the run.
+      - name: Build sluurp
+        run: cargo build --locked --release
+
+      # pnpm, at the version `e2e/package.json` names: faster than npm, and
+      # the lockfile the tests are installed from is its.
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: e2e/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: e2e/pnpm-lock.yaml
+
+      - name: Install test dependencies
+        working-directory: e2e
+        run: pnpm install --frozen-lockfile
+
+      # The client's pure modules, in Node alone: types stripped, no build.
+      - name: Client unit tests
+        run: node --test tests/client/*.test.ts
+
+      # Only the browser the suite runs, not all three: the rest would be
+      # several hundred megabytes for no extra coverage.
+      - name: Install browser
+        working-directory: e2e
+        run: pnpm exec playwright install --with-deps chromium firefox
+
+      # A JSON report beside the others, so the next step can judge the run
+      # from what Playwright counted rather than from its exit code.
+      - name: Browser tests
+        working-directory: e2e
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: results.json
+        run: pnpm exec playwright test --reporter=github,html,json
+
+      # The exit code has lied before: the runner died mid-teardown with 0
+      # and no summary. A missing report, or any unexpected result in it,
+      # fails the job whatever the step above said.
+      - name: Check results
+        if: always()
+        working-directory: e2e
+        run: |
+          node -e '
+            const fs = require("fs");
+            if (!fs.existsSync("results.json")) {
+              console.log("::error::no results.json: the test run did not finish");
+              process.exit(1);
+            }
+            const s = JSON.parse(fs.readFileSync("results.json", "utf8")).stats;
+            console.log(`passed ${s.expected}, failed ${s.unexpected}, flaky ${s.flaky}, skipped ${s.skipped}`);
+            if (s.unexpected > 0) {
+              console.log(`::error::${s.unexpected} browser test(s) failed`);
+              process.exit(1);
+            }
+          '
+
+      # The report carries the trace and the screenshot for anything that
+      # failed, which is the whole reason to keep it.
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: e2e/playwright-report
+          retention-days: 7
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Twist, beside Sluurp
+        run: git clone --depth 1 https://github.com/SluurpHQ/twist.git ../twist
+
+      - name: Install components
+        run: rustup component add clippy rustfmt
+
+      # Dependencies only: the workspace's own artefacts are pruned, which is
+      # what keeps saving the cache from outlasting the tests themselves.
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ubuntu-latest-lint
+
+      # Formatting first: it needs no build, so a misformatted branch fails in
+      # seconds instead of after twenty minutes of compiling.
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+  typecheck:
+    # TypeScript and JSX checked as an editor checks them, over the tsconfig
+    # the server writes: the error count may fall, never rise (see
+    # scripts/typecheck-gate.mjs and .github/coverage.json).
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Twist, beside Sluurp
+        run: git clone --depth 1 https://github.com/SluurpHQ/twist.git ../twist
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: e2e/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: e2e/pnpm-lock.yaml
+
+      - name: Install
+        working-directory: e2e
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: node scripts/typecheck-gate.mjs
+
+  coverage:
+    # Line coverage of the Rust tests, unit and integration, as a gate:
+    # the total may not fall below the baseline in .github/coverage.json,
+    # and on a pull request the lines it changes under src/ must be at least
+    # 80% covered (see scripts/coverage-gate.mjs). The client's unit tests
+    # are measured beside it, and both reports are kept.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The base branch too, for the diff a pull request's new lines come from.
+          fetch-depth: 0
+
+      - name: Twist, beside Sluurp
+        run: git clone --depth 1 https://github.com/SluurpHQ/twist.git ../twist
+
+      - name: Install native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev
+
+      - name: Install components
+        run: rustup component add llvm-tools-preview
+
+      - uses: taiki-e/install-action@cargo-llvm-cov
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ubuntu-latest-coverage
+
+      - name: Rust tests, measured
+        run: cargo llvm-cov --locked --lcov --output-path rust.lcov
+
+      - name: Coverage gate
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            node scripts/coverage-gate.mjs rust.lcov --base "origin/${{ github.base_ref }}"
+          else
+            node scripts/coverage-gate.mjs rust.lcov
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Client unit tests, measured
+        run: node --test --experimental-test-coverage --test-reporter=spec --test-reporter=lcov --test-reporter-destination=stdout --test-reporter-destination=client.lcov tests/client/*.test.ts
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: |
+            rust.lcov
+            client.lcov
+          retention-days: 14

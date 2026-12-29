@@ -1,0 +1,23 @@
+[package]
+name = "updraft-cli"
+version = "4.3.300"
+edition = "2024"
+description = "`updraft`: Tailwind CSS v4.3.3's command line in Rust, the same options and the same output."
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "updraft"
+path = "src/main.rs"
+
+[dependencies]
+updraft = { path = "..", features = ["scan"] }
+# A build is mostly small allocations; with Windows' own allocator most of the time goes there.
+mimalloc = { version = "0.1", default-features = false }
+# The version @tailwindcss/node 4.3.3 runs (npm lightningcss 1.32.0), for `--optimize`, `--minify` and their maps.
+lightningcss = { version = "=1.0.0-alpha.71", default-features = false, features = ["sourcemap"] }
+parcel_sourcemap = { version = "=2.1.1", features = ["json"] }
+# Pinned to what that release was built with (its Cargo.lock).
+parcel_selectors = "=0.28.2"
+cssparser = "=0.33.0"
+serde_json = "1.0.151"

@@ -1,0 +1,8 @@
+.btn {
+  @apply inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors;
+  @apply hocus:bg-brand-500 hocus:text-white disabled:opacity-50;
+}
+
+.btn-ghost {
+  @apply content-auto scrollbar-hidden bg-transparent ring-1 ring-brand-500/30 ring-inset;
+}

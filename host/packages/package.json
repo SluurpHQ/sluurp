@@ -1,0 +1,9 @@
+{
+  "name": "sluurp-packages",
+  "private": true,
+  "description": "Builds Sluurp's npm packages: `bun pack.ts`.",
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@typescript/native-preview": "^7.0.0-dev.20260601.1"
+  }
+}

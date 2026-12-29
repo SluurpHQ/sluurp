@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
+    "allowJs": true,
+    "types": ["bun"],
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+
+    // The admin's own files first, then the kit's: shadcn's components and Sluurp's, one copy for both.
+    // Sluurp's client as `bun host/packages/pack.ts` builds it: it comes with Sluurp, not installed.
+    "paths": {
+      "@/*": ["./*", "../kit/*"],
+      "@sluurp/client": ["../host/packages/client/index.d.ts"],
+      "@sluurp/client/*": ["../host/packages/client/*.d.ts"],
+      "@sluurp/react": ["../host/packages/react/index.d.ts"]
+    }
+  },
+  "exclude": ["node_modules"]
+}

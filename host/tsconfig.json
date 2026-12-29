@@ -1,0 +1,26 @@
+{
+  // Bun in front of the core: main.ts, its runtime/, and the build scripts. Checked with `bun check -p host`.
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    // Twist's sources (imported from beside) are checked as Twist checks them.
+    "types": ["bun"],
+    // The client as the host serves it (packages/, built by packages/pack.ts), on Twist's signals.
+    "paths": {
+      "@sluurp/twist/signals": ["../types/sluurp-reactive.d.ts"],
+      "@sluurp/client": ["./packages/client/index.d.ts"],
+      "@sluurp/client/*": ["./packages/client/*"],
+      "sluurp/test": ["../client/sluurp-test.ts"]
+    }
+  },
+  "include": ["*.ts", "runtime/**/*.ts", "runtime/**/*.js", "../scripts/*.ts", "../types/sluurp-extra.d.ts"],
+  "exclude": ["packages", "admin-dist", "admin-types", "dist", "addon"]
+}

@@ -1,0 +1,35 @@
+{
+  "extends": "./tsconfig.paths.json",
+  "//": [
+    "For editors and for CI. The server does not read this — it erases types",
+    "without checking them, on purpose — so this is the other half of that",
+    "split: the place where a type error is allowed to be loud.",
+    "",
+    "`paths` is what an import map cannot be, and is not kept here: the server",
+    "writes tsconfig.paths.json from the import map it gives pages, and the",
+    "vendored packages' own paths, whenever client/ changes; this extends it."
+  ],
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
+    "allowImportingTsExtensions": true,
+    "allowJs": false
+  },
+  "include": [
+    "types/**/*.d.ts",
+    "client/**/*.ts",
+    "client/**/*.tsx"
+  ]
+}

@@ -1,0 +1,2652 @@
+{
+  "$comment": [
+    "A school (organisations, classes, pupils, staff, custody) modelled as Sluurp collections, for the tests.",
+    "Ported from api/src/migrations/0000_schema.sql.",
+    "",
+    "Deliberate differences from the original SQL, and why:",
+    "  - camelCase columns became snake_case: identifiers are interpolated",
+    "    into DDL and are validated to [a-z_][a-z0-9_]* rather than quoted.",
+    "  - Composite primary keys (custodies) became a generated id plus a",
+    "    composite UNIQUE index, which is the same constraint with a stable",
+    "    row identity the REST API can address.",
+    "  - classes.responsible is seeded null and set afterwards, because",
+    "    classes and users reference each other.",
+    "",
+    "Five tables are missing on purpose. chats, chat_participants, messages,",
+    "emails and email_recipients were five ways of saying 'some people, some",
+    "messages, and how far each has read' — which is Sluurp's conversations",
+    "primitive, at /api/conversations. The chat and the inbox are now two",
+    "presentations of one thing rather than two implementations of it, and",
+    "the membership check that decides who may read a room lives in the",
+    "server rather than in a rule this schema cannot express.",
+    "",
+    "Invitations are not a collection here either. Who may open an account",
+    "is a setting on the app (open / invite / closed) and the invitations",
+    "are Sluurp's — the same question every application has, answered once.",
+    "",
+    "deliberately keep that default.",
+    "",
+    "Almost every other rule is `@request.auth.id != null`, which reads as",
+    "'anyone on the staff roll'. That is the original application's posture —",
+    "a single school, everyone in one organisation — and not a template for a",
+    "multi-tenant deployment.",
+    "",
+    "avatar and files.blob are `file` fields: the column holds a",
+    "filename, the bytes are uploaded to /api/files/...",
+    "",
+    "medical and custodies are `@request.auth.staff = true`: the secretariat",
+    "and the teachers need to know about an allergy, and nobody else does.",
+    "That rule reads a column on the *caller's own record*, which the server",
+    "fetches only because the rule asks for it — so a rule that sticks to",
+    "the token costs nothing and this one costs one lookup by primary key.",
+    "",
+    "A narrower rule still — a guardian may read their own child's notes —",
+    "is a join, which the filter language cannot express. That one wants a",
+    "hook. files keeps the superuser-only default."
+  ],
+  "collections": [
+    {
+      "name": "orgs",
+      "schema": [
+        {
+          "name": "name",
+          "type": "text",
+          "required": true,
+          "writable": "@request.auth.superuser = true"
+        },
+        {
+          "name": "email",
+          "type": "email",
+          "unique": true,
+          "writable": "@request.auth.superuser = true"
+        },
+        {
+          "name": "quota",
+          "type": "number",
+          "writable": "@request.auth.superuser = true"
+        },
+        {
+          "name": "palette",
+          "type": "text"
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "update": "@request.auth.superuser = true || (@request.auth.id != null && @request.auth.staff = true && @request.auth.roles ~ \"admin\")"
+      }
+    },
+    {
+      "name": "classes",
+      "schema": [
+        {
+          "name": "org",
+          "type": "relation",
+          "relation": "orgs",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "responsible",
+          "type": "relation",
+          "relation": "users"
+        },
+        {
+          "name": "shift",
+          "type": "select",
+          "values": [
+            "day",
+            "late"
+          ]
+        }
+      ],
+      "indexes": [
+        {
+          "name": "org_name",
+          "fields": [
+            "org",
+            "name"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "update": "@request.auth.staff = true"
+      }
+    },
+    {
+      "name": "users",
+      "schema": [
+        {
+          "name": "first_name",
+          "type": "text"
+        },
+        {
+          "name": "family_name",
+          "type": "text"
+        },
+        {
+          "name": "phone",
+          "type": "text"
+        },
+        {
+          "name": "birthday",
+          "type": "date"
+        },
+        {
+          "name": "org",
+          "type": "relation",
+          "relation": "orgs",
+          "required": true,
+          "cascade_delete": true,
+          "writable": "@request.auth.staff = true"
+        },
+        {
+          "name": "staff",
+          "type": "bool",
+          "writable": "@request.auth.staff = true"
+        },
+        {
+          "name": "class",
+          "type": "relation",
+          "relation": "classes",
+          "writable": "@request.auth.staff = true"
+        },
+        {
+          "name": "avatar",
+          "type": "file"
+        },
+        {
+          "name": "palette",
+          "type": "text"
+        }
+      ],
+      "indexes": [],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "update": "@request.auth.id = id || (@request.auth.staff = true && org = @request.auth.org)",
+        "delete": "@request.auth.staff = true && org = @request.auth.org && id != @request.auth.id"
+      },
+      "carried": {
+        "roles": {
+          "writable": "@request.auth.staff = true"
+        }
+      },
+      "extends": "_users"
+    },
+    {
+      "name": "custodies",
+      "schema": [
+        {
+          "name": "role",
+          "type": "select",
+          "values": [
+            "parent",
+            "mother",
+            "father",
+            "grandmother",
+            "grandfather",
+            "guardian",
+            "legal",
+            "emergency"
+          ],
+          "required": true
+        },
+        {
+          "name": "custodian",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "child",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "child_custodian_role",
+          "fields": [
+            "child",
+            "custodian",
+            "role"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.staff = true || custodian = @request.auth.id || child = @request.auth.id",
+        "view": "@request.auth.staff = true || custodian = @request.auth.id || child = @request.auth.id",
+        "create": "@request.auth.staff = true",
+        "delete": "@request.auth.staff = true"
+      }
+    },
+    {
+      "name": "medical",
+      "schema": [
+        {
+          "name": "user",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "allergies",
+          "type": "json"
+        },
+        {
+          "name": "history",
+          "type": "json"
+        },
+        {
+          "name": "mentions",
+          "type": "text"
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.staff = true",
+        "view": "@request.auth.staff = true"
+      }
+    },
+    {
+      "name": "files",
+      "schema": [
+        {
+          "name": "name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "parent",
+          "type": "relation",
+          "relation": "files"
+        },
+        {
+          "name": "org",
+          "type": "relation",
+          "relation": "orgs",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "size",
+          "type": "number"
+        },
+        {
+          "name": "type",
+          "type": "text"
+        },
+        {
+          "name": "context",
+          "type": "select",
+          "values": [
+            "drive",
+            "email",
+            "chat"
+          ],
+          "required": true
+        },
+        {
+          "name": "created_by",
+          "type": "relation",
+          "relation": "users"
+        },
+        {
+          "name": "modified_by",
+          "type": "relation",
+          "relation": "users"
+        },
+        {
+          "name": "blob",
+          "type": "file"
+        }
+      ],
+      "rules": {
+        "list": "created_by = @request.auth.id",
+        "view": "created_by = @request.auth.id",
+        "create": "created_by = @request.auth.id",
+        "update": "created_by = @request.auth.id",
+        "delete": "created_by = @request.auth.id"
+      }
+    },
+    {
+      "name": "lessons",
+      "schema": [
+        {
+          "name": "class",
+          "type": "relation",
+          "relation": "classes",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "weekday",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "slot",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "teacher",
+          "type": "relation",
+          "relation": "users"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "class_when",
+          "fields": [
+            "class",
+            "weekday",
+            "slot"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.staff = true",
+        "update": "@request.auth.staff = true",
+        "delete": "@request.auth.staff = true"
+      }
+    },
+    {
+      "name": "absences",
+      "schema": [
+        {
+          "name": "class",
+          "type": "relation",
+          "relation": "classes",
+          "required": true,
+          "cascade_delete": true,
+          "immutable": true
+        },
+        {
+          "name": "user",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true,
+          "immutable": true
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "required": true
+        },
+        {
+          "name": "first_half",
+          "type": "bool"
+        },
+        {
+          "name": "second_half",
+          "type": "bool"
+        },
+        {
+          "name": "comments",
+          "type": "text"
+        },
+        {
+          "name": "created_by",
+          "type": "relation",
+          "relation": "users",
+          "immutable": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "class_user_date",
+          "fields": [
+            "class",
+            "user",
+            "date"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.staff = true",
+        "update": "@request.auth.staff = true",
+        "delete": "@request.auth.staff = true"
+      },
+      "$comment": "first_half and second_half are the two halves of a class's day. What they are called is the class's shift: a day class has a morning and an afternoon, a late class an afternoon and an evening."
+    },
+    {
+      "name": "drafts",
+      "$comment": "Mail not yet sent. A conversation only holds what was said, so an unsent message lives here, seen by nobody but whoever is writing it. `reply_to` is the thread it answers, when it answers one. `binned` is when it was put in the bin, where it waits to be restored or deleted for good.",
+      "schema": [
+        {
+          "name": "owner",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "recipients",
+          "type": "json"
+        },
+        {
+          "name": "subject",
+          "type": "text"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "reply_to",
+          "type": "text"
+        },
+        {
+          "name": "binned",
+          "type": "date"
+        }
+      ],
+      "rules": {
+        "list": "owner = @request.auth.id",
+        "view": "owner = @request.auth.id",
+        "create": "owner = @request.auth.id",
+        "update": "owner = @request.auth.id",
+        "delete": "owner = @request.auth.id"
+      }
+    },
+    {
+      "$comment": [
+        "Who put which mark on which message.",
+        "",
+        "A row per person per message per emoji, so a second press takes the mark",
+        "off rather than adding another. The message is named by its id and not by",
+        "a relation, because messages are the server's own and not a collection",
+        "here — the mark is about a message, it is not part of one.",
+        "",
+        "Anybody signed in may read the marks: they are emoji against ids, they",
+        "carry none of what was said, and the rule language cannot ask whether",
+        "somebody is in a conversation. Putting one on, or taking it off, is your",
+        "own — nobody reacts on anybody else's behalf."
+      ],
+      "name": "reactions",
+      "schema": [
+        {
+          "name": "conversation",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "message",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "member",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "emoji",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_reactions_message",
+          "fields": [
+            "message"
+          ]
+        },
+        {
+          "name": "idx_reactions_one",
+          "fields": [
+            "message",
+            "member",
+            "emoji"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "member = @request.auth.id",
+        "delete": "member = @request.auth.id"
+      }
+    },
+    {
+      "$comment": [
+        "A message kept at the top of its room.",
+        "",
+        "Room-wide rather than per person: a pin is how a room says 'this is the",
+        "one that matters', and a pin only its maker could see would say nothing.",
+        "The message is named by its id, as a mark is — messages are the server's",
+        "own and not a collection here.",
+        "",
+        "Whoever pinned it may take it down, and so may staff: a room whose pin",
+        "is wrong and whose pinner has left would otherwise keep it for ever."
+      ],
+      "name": "pins",
+      "schema": [
+        {
+          "name": "conversation",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "message",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "pinned_by",
+          "type": "relation",
+          "relation": "users",
+          "required": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_pins_conversation",
+          "fields": [
+            "conversation"
+          ]
+        },
+        {
+          "name": "idx_pins_one",
+          "fields": [
+            "message"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "pinned_by = @request.auth.id",
+        "delete": "pinned_by = @request.auth.id || @request.auth.staff = true"
+      }
+    },
+    {
+      "$comment": [
+        "How a chat room looks: the picture at the top of it.",
+        "",
+        "One row per conversation, named by its id — conversations are the",
+        "server's own and not a collection here. The picture is either one of",
+        "the school's own, by name, or one somebody uploaded.",
+        "",
+        "Anybody signed in may see it, because it is decoration on a room they",
+        "are either in or cannot read anyway. Setting it is your own row to",
+        "write: the rule language cannot ask who started a room, so who is",
+        "offered the control is the application's business, and what stops",
+        "somebody else's mischief is that a picture is only a picture."
+      ],
+      "name": "rooms",
+      "schema": [
+        {
+          "name": "conversation",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "cover",
+          "type": "text"
+        },
+        {
+          "name": "blob",
+          "type": "file"
+        },
+        {
+          "name": "set_by",
+          "type": "relation",
+          "relation": "users",
+          "required": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_rooms_one",
+          "fields": [
+            "conversation"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "set_by = @request.auth.id",
+        "update": "set_by = @request.auth.id || @request.auth.staff = true",
+        "delete": "set_by = @request.auth.id || @request.auth.staff = true"
+      }
+    },
+    {
+      "$comment": [
+        "Small settings an administrator sets and the app reads.",
+        "",
+        "One row per name. The only one so far is the key for the GIF service:",
+        "the search happens in the browser of whoever is searching, so the key",
+        "is readable by everybody signed in — a key only the server could see",
+        "would need a server that can search. It is a rate-limit key rather",
+        "than a credential, and what it costs if it leaks is that quota.",
+        "",
+        "Writing is an administrator's, like the school's own row."
+      ],
+      "name": "app_settings",
+      "schema": [
+        {
+          "name": "name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "value",
+          "type": "text"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_app_settings_name",
+          "fields": [
+            "name"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.superuser = true || (@request.auth.staff = true && @request.auth.roles ~ \"admin\")",
+        "update": "@request.auth.superuser = true || (@request.auth.staff = true && @request.auth.roles ~ \"admin\")",
+        "delete": "@request.auth.superuser = true || (@request.auth.staff = true && @request.auth.roles ~ \"admin\")"
+      }
+    },
+    {
+      "$comment": [
+        "Rooms somebody has asked not to be nudged about.",
+        "",
+        "Per person, not per room: muting is one reader's business and nobody",
+        "else's, which is why it is a row of their own rather than a flag on the",
+        "conversation. Archiving is already per member on the server; muting has",
+        "no such flag, so it lives here.",
+        "",
+        "What it changes is the nudging — no sound, no count in the sidebar. The",
+        "room is still there and still says what was said in it: a mute is not a",
+        "way of not being in a conversation."
+      ],
+      "name": "mutes",
+      "schema": [
+        {
+          "name": "member",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "conversation",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_mutes_one",
+          "fields": [
+            "member",
+            "conversation"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "member = @request.auth.id",
+        "view": "member = @request.auth.id",
+        "create": "member = @request.auth.id",
+        "delete": "member = @request.auth.id"
+      }
+    },
+    {
+      "$comment": [
+        "A person's conversation with the school's AI: what they said and what",
+        "it answered, one row a turn.",
+        "",
+        "Theirs alone to read, and not end to end: the words go to whichever",
+        "model the school has set up, so they are kept as they were sent. The",
+        "room says so where the words are typed."
+      ],
+      "name": "assistant_turns",
+      "schema": [
+        {
+          "name": "member",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "role",
+          "type": "select",
+          "values": [
+            "user",
+            "assistant"
+          ],
+          "required": true
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_assistant_turns_member",
+          "fields": [
+            "member",
+            "created_at"
+          ]
+        }
+      ],
+      "rules": {
+        "list": "member = @request.auth.id",
+        "view": "member = @request.auth.id",
+        "create": "member = @request.auth.id",
+        "delete": "member = @request.auth.id"
+      }
+    },
+    {
+      "$comment": [
+        "What somebody had started to write in a room and not sent.",
+        "",
+        "One per person per room, theirs alone, and sealed to them the way a",
+        "mail draft is: the server holds an unsent line no more readably than a",
+        "sent one. Kept on the server rather than in the browser so it is there",
+        "on the phone as well as the laptop."
+      ],
+      "name": "chat_drafts",
+      "schema": [
+        {
+          "name": "member",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "conversation",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_chat_drafts_one",
+          "fields": [
+            "member",
+            "conversation"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "member = @request.auth.id",
+        "view": "member = @request.auth.id",
+        "create": "member = @request.auth.id",
+        "update": "member = @request.auth.id",
+        "delete": "member = @request.auth.id"
+      }
+    },
+    {
+      "name": "grades",
+      "history": true,
+      "$comment": "A mark a pupil was given. `readers` is the pupil and their custodians, filled by hooks/grades.ts, so a family reads its own marks and nobody else's.",
+      "schema": [
+        {
+          "name": "class",
+          "type": "relation",
+          "relation": "classes",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "student",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "value",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "kind",
+          "type": "select",
+          "values": [
+            "test",
+            "oral",
+            "homework",
+            "project",
+            "term"
+          ]
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "required": true
+        },
+        {
+          "name": "note",
+          "type": "text"
+        },
+        {
+          "name": "created_by",
+          "type": "relation",
+          "relation": "users"
+        },
+        {
+          "name": "readers",
+          "type": "text"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "class_subject",
+          "fields": [
+            "class",
+            "subject"
+          ]
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.staff = true || readers ~ @request.auth.id",
+        "view": "@request.auth.staff = true || readers ~ @request.auth.id",
+        "create": "@request.auth.staff = true",
+        "update": "@request.auth.staff = true",
+        "delete": "@request.auth.staff = true"
+      }
+    },
+    {
+      "name": "forms",
+      "$comment": "A form the school sends: consent, enrolment, a survey. `questions` is a list of {id, label, kind: text|choice|yes-no, options}. No class: the whole school.",
+      "schema": [
+        {
+          "name": "title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "class",
+          "type": "relation",
+          "relation": "classes"
+        },
+        {
+          "name": "questions",
+          "type": "json"
+        },
+        {
+          "name": "sign",
+          "type": "bool"
+        },
+        {
+          "name": "per_child",
+          "type": "bool"
+        },
+        {
+          "name": "due",
+          "type": "date"
+        },
+        {
+          "name": "closed",
+          "type": "bool"
+        },
+        {
+          "name": "created_by",
+          "type": "relation",
+          "relation": "users"
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.staff = true",
+        "update": "@request.auth.staff = true",
+        "delete": "@request.auth.staff = true"
+      }
+    },
+    {
+      "name": "form_answers",
+      "$comment": "Somebody's answer to a form — for one of their children when the form is per child. `signed` is the name they typed to sign.",
+      "schema": [
+        {
+          "name": "form",
+          "type": "relation",
+          "relation": "forms",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "respondent",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "child",
+          "type": "relation",
+          "relation": "users",
+          "cascade_delete": true
+        },
+        {
+          "name": "answers",
+          "type": "json"
+        },
+        {
+          "name": "signed",
+          "type": "text"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "form_respondent_child",
+          "fields": [
+            "form",
+            "respondent",
+            "child"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.staff = true || respondent = @request.auth.id",
+        "view": "@request.auth.staff = true || respondent = @request.auth.id",
+        "create": "respondent = @request.auth.id",
+        "update": "respondent = @request.auth.id",
+        "delete": "@request.auth.staff = true"
+      }
+    },
+    {
+      "name": "trips",
+      "$comment": "An outing: where, when, what it costs, and the consent form parents sign for it. No class: the whole school.",
+      "schema": [
+        {
+          "name": "title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "class",
+          "type": "relation",
+          "relation": "classes"
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "required": true
+        },
+        {
+          "name": "back",
+          "type": "text"
+        },
+        {
+          "name": "place",
+          "type": "text"
+        },
+        {
+          "name": "cost",
+          "type": "number"
+        },
+        {
+          "name": "notes",
+          "type": "text"
+        },
+        {
+          "name": "form",
+          "type": "relation",
+          "relation": "forms"
+        },
+        {
+          "name": "announced",
+          "type": "date"
+        },
+        {
+          "name": "charged",
+          "type": "date"
+        },
+        {
+          "name": "created_by",
+          "type": "relation",
+          "relation": "users"
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.staff = true",
+        "update": "@request.auth.staff = true",
+        "delete": "@request.auth.staff = true"
+      }
+    },
+    {
+      "name": "optionals",
+      "$comment": "An optional course or club pupils sign up for, up to `places`.",
+      "schema": [
+        {
+          "name": "title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "teacher",
+          "type": "relation",
+          "relation": "users"
+        },
+        {
+          "name": "when",
+          "type": "text"
+        },
+        {
+          "name": "places",
+          "type": "number"
+        },
+        {
+          "name": "open",
+          "type": "bool"
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.staff = true",
+        "update": "@request.auth.staff = true",
+        "delete": "@request.auth.staff = true"
+      }
+    },
+    {
+      "name": "enrolments",
+      "$comment": "A pupil signed up for an optional, by themselves, a custodian or staff (hooks/enrolments.ts checks who and the places).",
+      "schema": [
+        {
+          "name": "optional",
+          "type": "relation",
+          "relation": "optionals",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "student",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "by",
+          "type": "relation",
+          "relation": "users"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "optional_student",
+          "fields": [
+            "optional",
+            "student"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.id != null",
+        "delete": "@request.auth.staff = true || by = @request.auth.id || student = @request.auth.id"
+      }
+    },
+    {
+      "name": "newsletters",
+      "$comment": "A newsletter sent: which page, to whom, when, to how many.",
+      "schema": [
+        {
+          "name": "title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "page",
+          "type": "text"
+        },
+        {
+          "name": "class",
+          "type": "relation",
+          "relation": "classes"
+        },
+        {
+          "name": "sent",
+          "type": "date"
+        },
+        {
+          "name": "recipients",
+          "type": "number"
+        },
+        {
+          "name": "sent_by",
+          "type": "relation",
+          "relation": "users"
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.staff = true",
+        "view": "@request.auth.staff = true",
+        "create": "@request.auth.staff = true",
+        "delete": "@request.auth.staff = true"
+      }
+    },
+    {
+      "name": "nudges",
+      "$comment": "A reminder for one person — a form nearly due they have not answered — made by jobs/form-reminders.ts and put away when seen to.",
+      "schema": [
+        {
+          "name": "user",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "page",
+          "type": "text"
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "due",
+          "type": "date"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "user_page",
+          "fields": [
+            "user",
+            "page"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "user = @request.auth.id",
+        "view": "user = @request.auth.id",
+        "delete": "user = @request.auth.id"
+      }
+    },
+    {
+      "name": "notices",
+      "$comment": "What the app tells a person, under the bell; Sluurp mails the ones left unread (src/notices.rs). Anybody signed in may tell staff; only staff may tell families (hooks/notices.ts).",
+      "schema": [
+        {
+          "name": "user",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "href",
+          "type": "text"
+        },
+        {
+          "name": "read",
+          "type": "bool"
+        },
+        {
+          "name": "mailed",
+          "type": "text"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "user_created",
+          "fields": [
+            "user",
+            "created_at"
+          ]
+        }
+      ],
+      "rules": {
+        "list": "user = @request.auth.id",
+        "view": "user = @request.auth.id",
+        "create": "@request.auth.id != null",
+        "update": "user = @request.auth.id",
+        "delete": "user = @request.auth.id"
+      }
+    },
+    {
+      "name": "slots",
+      "$comment": "A meeting a teacher offers — a parents' evening slot, a talk with a pupil — and who booked it (hooks/slots.ts keeps a family to booking a free one or letting its own go).",
+      "schema": [
+        {
+          "name": "teacher",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "start",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "minutes",
+          "type": "number"
+        },
+        {
+          "name": "place",
+          "type": "text"
+        },
+        {
+          "name": "video",
+          "type": "text"
+        },
+        {
+          "name": "topic",
+          "type": "text"
+        },
+        {
+          "name": "booked_by",
+          "type": "relation",
+          "relation": "users"
+        },
+        {
+          "name": "child",
+          "type": "relation",
+          "relation": "users"
+        },
+        {
+          "name": "note",
+          "type": "text"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "teacher_start",
+          "fields": [
+            "teacher",
+            "start"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.staff = true",
+        "update": "@request.auth.id != null",
+        "delete": "@request.auth.staff = true"
+      }
+    },
+    {
+      "name": "events",
+      "$comment": "A class's agenda: lessons' topics, homework, tests, outings, holidays. No class: the whole school.",
+      "schema": [
+        {
+          "name": "class",
+          "type": "relation",
+          "relation": "classes",
+          "cascade_delete": true
+        },
+        {
+          "name": "kind",
+          "type": "select",
+          "values": [
+            "homework",
+            "test",
+            "event",
+            "holiday",
+            "lesson"
+          ],
+          "required": true
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "subject",
+          "type": "text"
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "required": true
+        },
+        {
+          "name": "time",
+          "type": "text"
+        },
+        {
+          "name": "notes",
+          "type": "text"
+        },
+        {
+          "name": "video",
+          "type": "text"
+        },
+        {
+          "name": "hand_in",
+          "type": "bool"
+        },
+        {
+          "name": "created_by",
+          "type": "relation",
+          "relation": "users"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "class_date",
+          "fields": [
+            "class",
+            "date"
+          ]
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.staff = true",
+        "update": "@request.auth.staff = true",
+        "delete": "@request.auth.staff = true"
+      }
+    },
+    {
+      "name": "submissions",
+      "$comment": "Homework handed in: the pupil's file and words, the teacher's feedback. `readers` is the pupil and custodians (hooks/submissions.ts).",
+      "schema": [
+        {
+          "name": "event",
+          "type": "relation",
+          "relation": "events",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "student",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "file",
+          "type": "file"
+        },
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "feedback",
+          "type": "text"
+        },
+        {
+          "name": "mark",
+          "type": "number"
+        },
+        {
+          "name": "readers",
+          "type": "text"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "event_student",
+          "fields": [
+            "event",
+            "student"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.staff = true || readers ~ @request.auth.id",
+        "view": "@request.auth.staff = true || readers ~ @request.auth.id",
+        "create": "@request.auth.id != null",
+        "update": "@request.auth.staff = true || readers ~ @request.auth.id",
+        "delete": "@request.auth.staff = true || readers ~ @request.auth.id"
+      }
+    },
+    {
+      "name": "albums",
+      "$comment": "A school event's photos. No class: the whole school's.",
+      "schema": [
+        {
+          "name": "title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "class",
+          "type": "relation",
+          "relation": "classes",
+          "cascade_delete": true
+        },
+        {
+          "name": "date",
+          "type": "date"
+        },
+        {
+          "name": "about",
+          "type": "text"
+        },
+        {
+          "name": "created_by",
+          "type": "relation",
+          "relation": "users"
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.staff = true",
+        "update": "@request.auth.staff = true",
+        "delete": "@request.auth.staff = true"
+      }
+    },
+    {
+      "name": "album_photos",
+      "$comment": "One picture in an album.",
+      "schema": [
+        {
+          "name": "album",
+          "type": "relation",
+          "relation": "albums",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "image",
+          "type": "file",
+          "required": true
+        },
+        {
+          "name": "caption",
+          "type": "text"
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "@request.auth.staff = true",
+        "update": "@request.auth.staff = true",
+        "delete": "@request.auth.staff = true"
+      }
+    },
+    {
+      "name": "councils",
+      "$comment": "The class council's word on a pupil for a term: the decision and what was said. `readers` is the pupil and custodians (hooks/councils.ts).",
+      "schema": [
+        {
+          "name": "class",
+          "type": "relation",
+          "relation": "classes",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "student",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "term",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "decision",
+          "type": "select",
+          "values": [
+            "passes",
+            "passes-with-advice",
+            "resits",
+            "repeats"
+          ]
+        },
+        {
+          "name": "notes",
+          "type": "text"
+        },
+        {
+          "name": "readers",
+          "type": "text"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "student_term",
+          "fields": [
+            "student",
+            "term"
+          ],
+          "unique": true
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.staff = true || readers ~ @request.auth.id",
+        "view": "@request.auth.staff = true || readers ~ @request.auth.id",
+        "create": "@request.auth.staff = true",
+        "update": "@request.auth.staff = true",
+        "delete": "@request.auth.staff = true"
+      }
+    },
+    {
+      "$comment": [
+        "A study room's conversation: what pupils say, and what the agents say",
+        "back — the Tutor's questions, the Scribe's notes, the Coach's tips.",
+        "",
+        "One row per thing said, on the page whose subject the room is about.",
+        "`author` is a person's id, or `agent:<name>` for an agent, which writes",
+        "with the system's rights. Everybody signed in may read a room and speak",
+        "in it; what one said is one's own to take back."
+      ],
+      "name": "study_events",
+      "schema": [
+        {
+          "name": "page",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "topic",
+          "type": "text"
+        },
+        {
+          "name": "author",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "author_name",
+          "type": "text"
+        },
+        {
+          "name": "kind",
+          "type": "select",
+          "values": [
+            "message",
+            "question",
+            "note",
+            "tip"
+          ],
+          "required": true
+        },
+        {
+          "name": "about",
+          "type": "text"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_study_events_page",
+          "fields": [
+            "page"
+          ]
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null",
+        "create": "author = @request.auth.id && kind = \"message\"",
+        "delete": "author = @request.auth.id"
+      }
+    },
+    {
+      "$comment": [
+        "What a study room has learnt about each pupil: that they know a thing,",
+        "or struggle with it, and how sure the Scribe is. The agents' memory is",
+        "these rows, and so is the Coach's reason for a tip. Written by the",
+        "agents alone; read by anybody signed in."
+      ],
+      "name": "study_facts",
+      "schema": [
+        {
+          "name": "page",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "pupil",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "cascade_delete": true
+        },
+        {
+          "name": "pupil_name",
+          "type": "text"
+        },
+        {
+          "name": "kind",
+          "type": "select",
+          "values": [
+            "knows",
+            "struggles"
+          ],
+          "required": true
+        },
+        {
+          "name": "fact",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "confidence",
+          "type": "number"
+        },
+        {
+          "name": "source",
+          "type": "text"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_study_facts_page",
+          "fields": [
+            "page"
+          ]
+        }
+      ],
+      "rules": {
+        "list": "@request.auth.id != null",
+        "view": "@request.auth.id != null"
+      }
+    }
+  ],
+  "records": {
+    "orgs": [
+      {
+        "id": "springfieldes",
+        "name": "Springfield Elementary",
+        "email": "office@springfield.k12.us",
+        "quota": 262144000
+      }
+    ],
+    "classes": [
+      {
+        "id": "class4a0000000",
+        "org": "springfieldes",
+        "name": "4A",
+        "responsible": "ednakrabappel"
+      },
+      {
+        "id": "class4b0000000",
+        "org": "springfieldes",
+        "name": "4B"
+      }
+    ],
+    "users": [
+      {
+        "id": "ednakrabappel",
+        "first_name": "Edna",
+        "family_name": "Krabappel",
+        "email": "edna@springfield.k12.us",
+        "org": "springfieldes",
+        "roles": [
+          "teacher",
+          "translator",
+          "admin"
+        ],
+        "verified": true,
+        "password": "springfield123",
+        "staff": true
+      },
+      {
+        "id": "elizabethhoov",
+        "first_name": "Elizabeth",
+        "family_name": "Hoover",
+        "email": "hoover@springfield.k12.us",
+        "org": "springfieldes",
+        "roles": [
+          "teacher",
+          "secretariat",
+          "finance"
+        ],
+        "verified": true,
+        "password": "springfield123",
+        "staff": true
+      },
+      {
+        "id": "bartsimpson00",
+        "first_name": "Bart",
+        "family_name": "Simpson",
+        "email": "bart@springfield.k12.us",
+        "birthday": "2015-04-01T00:00:00Z",
+        "org": "springfieldes",
+        "class": "class4a0000000",
+        "roles": [
+          "pupil"
+        ],
+        "verified": true,
+        "password": "springfield123"
+      },
+      {
+        "id": "lisasimpson00",
+        "first_name": "Lisa",
+        "family_name": "Simpson",
+        "email": "lisa@springfield.k12.us",
+        "birthday": "2017-05-09T00:00:00Z",
+        "org": "springfieldes",
+        "class": "class4b0000000",
+        "roles": [
+          "pupil",
+          "mathemagic"
+        ],
+        "verified": true,
+        "password": "springfield123"
+      },
+      {
+        "id": "milhousevanho",
+        "first_name": "Milhouse",
+        "family_name": "Van Houten",
+        "email": "milhouse@springfield.k12.us",
+        "org": "springfieldes",
+        "class": "class4a0000000",
+        "roles": [
+          "pupil",
+          "geography"
+        ],
+        "verified": true,
+        "password": "springfield123"
+      },
+      {
+        "id": "marjesimpson0",
+        "first_name": "Marge",
+        "family_name": "Simpson",
+        "email": "marge@springfield.k12.us",
+        "org": "springfieldes",
+        "roles": [
+          "parent"
+        ],
+        "verified": true,
+        "password": "springfield123"
+      }
+    ],
+    "custodies": [
+      {
+        "role": "mother",
+        "custodian": "marjesimpson0",
+        "child": "bartsimpson00",
+        "id": "custody000000"
+      },
+      {
+        "role": "mother",
+        "custodian": "marjesimpson0",
+        "child": "lisasimpson00",
+        "id": "custody000001"
+      }
+    ],
+    "medical": [
+      {
+        "user": "bartsimpson00",
+        "allergies": [
+          "pollen"
+        ],
+        "history": [
+          "chickenpox (2019)",
+          "concussion (2023)"
+        ],
+        "mentions": "Carries an inhaler.",
+        "id": "medical000000"
+      },
+      {
+        "user": "lisasimpson00",
+        "allergies": [],
+        "history": [],
+        "mentions": "Vegetarian.",
+        "id": "medical000001"
+      }
+    ],
+    "lessons": [
+      {
+        "class": "class4a0000000",
+        "weekday": 0,
+        "slot": 1,
+        "subject": "Mathematics",
+        "teacher": "ednakrabappel",
+        "id": "lesson0000000"
+      },
+      {
+        "class": "class4a0000000",
+        "weekday": 0,
+        "slot": 2,
+        "subject": "French",
+        "teacher": "ednakrabappel",
+        "id": "lesson0000001"
+      },
+      {
+        "class": "class4a0000000",
+        "weekday": 1,
+        "slot": 1,
+        "subject": "French",
+        "teacher": "ednakrabappel",
+        "id": "lesson0000002"
+      },
+      {
+        "class": "class4a0000000",
+        "weekday": 1,
+        "slot": 2,
+        "subject": "Mathematics",
+        "teacher": "ednakrabappel",
+        "id": "lesson0000003"
+      },
+      {
+        "class": "class4a0000000",
+        "weekday": 2,
+        "slot": 1,
+        "subject": "Mathematics",
+        "teacher": "ednakrabappel",
+        "id": "lesson0000004"
+      },
+      {
+        "class": "class4a0000000",
+        "weekday": 2,
+        "slot": 2,
+        "subject": "Science",
+        "teacher": "ednakrabappel",
+        "id": "lesson0000005"
+      },
+      {
+        "class": "class4a0000000",
+        "weekday": 3,
+        "slot": 1,
+        "subject": "French",
+        "teacher": "ednakrabappel",
+        "id": "lesson0000006"
+      },
+      {
+        "class": "class4a0000000",
+        "weekday": 3,
+        "slot": 2,
+        "subject": "Mathematics",
+        "teacher": "ednakrabappel",
+        "id": "lesson0000007"
+      },
+      {
+        "class": "class4a0000000",
+        "weekday": 4,
+        "slot": 1,
+        "subject": "Science",
+        "teacher": "ednakrabappel",
+        "id": "lesson0000008"
+      },
+      {
+        "class": "class4a0000000",
+        "weekday": 4,
+        "slot": 2,
+        "subject": "French",
+        "teacher": "ednakrabappel",
+        "id": "lesson0000009"
+      },
+      {
+        "class": "class4b0000000",
+        "weekday": 1,
+        "slot": 1,
+        "subject": "History",
+        "teacher": "elizabethhoov",
+        "id": "lesson0000010"
+      },
+      {
+        "class": "class4b0000000",
+        "weekday": 1,
+        "slot": 2,
+        "subject": "Mathematics",
+        "teacher": "elizabethhoov",
+        "id": "lesson0000011"
+      }
+    ],
+    "absences": [
+      {
+        "class": "class4a0000000",
+        "user": "bartsimpson00",
+        "date": "2026-09-14T00:00:00Z",
+        "comments": "Skateboarding incident",
+        "created_by": "ednakrabappel",
+        "first_half": true,
+        "second_half": true
+      },
+      {
+        "class": "class4a0000000",
+        "user": "milhousevanho",
+        "date": "2026-09-14T00:00:00Z",
+        "comments": "Dentist",
+        "created_by": "ednakrabappel",
+        "first_half": true,
+        "second_half": false
+      },
+      {
+        "class": "class4b0000000",
+        "user": "lisasimpson00",
+        "date": "2026-09-15T00:00:00Z",
+        "comments": "Saxophone recital",
+        "created_by": "elizabethhoov",
+        "first_half": false,
+        "second_half": true
+      }
+    ],
+    "grades": [
+      {
+        "id": "grade00000000",
+        "class": "class4a0000000",
+        "student": "bartsimpson00",
+        "subject": "Mathematics",
+        "value": 5,
+        "kind": "test",
+        "date": "2026-09-08T00:00:00Z",
+        "created_by": "ednakrabappel",
+        "readers": "bartsimpson00 marjesimpson0"
+      },
+      {
+        "id": "grade00000001",
+        "class": "class4a0000000",
+        "student": "bartsimpson00",
+        "subject": "Mathematics",
+        "value": 6,
+        "kind": "oral",
+        "date": "2026-09-12T00:00:00Z",
+        "created_by": "ednakrabappel",
+        "readers": "bartsimpson00 marjesimpson0"
+      },
+      {
+        "id": "grade00000002",
+        "class": "class4a0000000",
+        "student": "bartsimpson00",
+        "subject": "Mathematics",
+        "value": 4,
+        "kind": "homework",
+        "date": "2026-09-16T00:00:00Z",
+        "created_by": "ednakrabappel",
+        "readers": "bartsimpson00 marjesimpson0"
+      },
+      {
+        "id": "grade00000003",
+        "class": "class4a0000000",
+        "student": "bartsimpson00",
+        "subject": "French",
+        "value": 6,
+        "kind": "test",
+        "date": "2026-09-17T00:00:00Z",
+        "created_by": "ednakrabappel",
+        "readers": "bartsimpson00 marjesimpson0"
+      },
+      {
+        "id": "grade00000004",
+        "class": "class4a0000000",
+        "student": "milhousevanho",
+        "subject": "Mathematics",
+        "value": 7,
+        "kind": "test",
+        "date": "2026-09-08T00:00:00Z",
+        "created_by": "ednakrabappel",
+        "readers": "milhousevanho"
+      },
+      {
+        "id": "grade00000005",
+        "class": "class4a0000000",
+        "student": "milhousevanho",
+        "subject": "Mathematics",
+        "value": 8,
+        "kind": "oral",
+        "date": "2026-09-12T00:00:00Z",
+        "created_by": "ednakrabappel",
+        "readers": "milhousevanho"
+      },
+      {
+        "id": "grade00000006",
+        "class": "class4a0000000",
+        "student": "milhousevanho",
+        "subject": "Mathematics",
+        "value": 7,
+        "kind": "homework",
+        "date": "2026-09-16T00:00:00Z",
+        "created_by": "ednakrabappel",
+        "readers": "milhousevanho"
+      },
+      {
+        "id": "grade00000007",
+        "class": "class4a0000000",
+        "student": "milhousevanho",
+        "subject": "French",
+        "value": 8,
+        "kind": "test",
+        "date": "2026-09-17T00:00:00Z",
+        "created_by": "ednakrabappel",
+        "readers": "milhousevanho"
+      },
+      {
+        "id": "grade00000008",
+        "class": "class4b0000000",
+        "student": "lisasimpson00",
+        "subject": "Mathematics",
+        "value": 10,
+        "kind": "test",
+        "date": "2026-09-09T00:00:00Z",
+        "created_by": "ednakrabappel",
+        "readers": "lisasimpson00 marjesimpson0"
+      },
+      {
+        "id": "grade00000009",
+        "class": "class4b0000000",
+        "student": "lisasimpson00",
+        "subject": "Mathematics",
+        "value": 10,
+        "kind": "oral",
+        "date": "2026-09-13T00:00:00Z",
+        "created_by": "ednakrabappel",
+        "readers": "lisasimpson00 marjesimpson0"
+      },
+      {
+        "id": "grade00000010",
+        "class": "class4b0000000",
+        "student": "lisasimpson00",
+        "subject": "Mathematics",
+        "value": 9,
+        "kind": "project",
+        "date": "2026-09-17T00:00:00Z",
+        "created_by": "ednakrabappel",
+        "readers": "lisasimpson00 marjesimpson0"
+      }
+    ],
+    "forms": [
+      {
+        "id": "form000000000",
+        "title": "Consent: Springfield Museum trip",
+        "description": "Please confirm your child may come on the trip to the Springfield Museum.",
+        "class": "class4a0000000",
+        "questions": [
+          {
+            "id": "consent",
+            "label": "My child may take part in the trip",
+            "kind": "yes-no"
+          },
+          {
+            "id": "notes",
+            "label": "Allergies or anything the teachers should know",
+            "kind": "text"
+          }
+        ],
+        "sign": true,
+        "per_child": true,
+        "due": "2026-10-02T00:00:00Z",
+        "created_by": "ednakrabappel"
+      },
+      {
+        "id": "form000000001",
+        "title": "Lunch preferences",
+        "description": "Help the canteen plan next term's menus.",
+        "questions": [
+          {
+            "id": "q1",
+            "label": "Hot meals",
+            "kind": "choice",
+            "options": [
+              "Every day",
+              "Some days",
+              "Never"
+            ]
+          },
+          {
+            "id": "q2",
+            "label": "Anything else",
+            "kind": "text"
+          }
+        ],
+        "sign": false,
+        "per_child": true,
+        "created_by": "elizabethhoov"
+      }
+    ],
+    "trips": [
+      {
+        "id": "trip000000000",
+        "title": "Springfield Museum",
+        "class": "class4a0000000",
+        "date": "2026-10-09T00:00:00Z",
+        "back": "15:30",
+        "place": "Springfield Museum of Natural History",
+        "cost": 12,
+        "notes": "Packed lunch; comfortable shoes.",
+        "form": "form000000000",
+        "created_by": "ednakrabappel"
+      }
+    ],
+    "optionals": [
+      {
+        "id": "optional00000",
+        "title": "Chess club",
+        "description": "Openings, endgames and a tournament before winter.",
+        "teacher": "ednakrabappel",
+        "when": "Wednesday 14:00–15:00",
+        "places": 12,
+        "open": true
+      },
+      {
+        "id": "optional00001",
+        "title": "English",
+        "description": "Conversation and stories for beginners.",
+        "teacher": "elizabethhoov",
+        "when": "Tuesday and Thursday 13:00–14:00",
+        "places": 15,
+        "open": true
+      },
+      {
+        "id": "optional00002",
+        "title": "Choir",
+        "description": "Singing together; the Christmas concert.",
+        "when": "Friday 14:00–15:00",
+        "places": 25,
+        "open": true
+      }
+    ],
+    "enrolments": [
+      {
+        "id": "enrolment0000",
+        "optional": "optional00000",
+        "student": "milhousevanho",
+        "by": "ednakrabappel"
+      }
+    ],
+    "slots": [
+      {
+        "id": "slot000000000",
+        "teacher": "ednakrabappel",
+        "start": "2026-10-08T16:00:00",
+        "minutes": 15,
+        "place": "Room 4A",
+        "topic": "Parents' evening"
+      },
+      {
+        "id": "slot000000001",
+        "teacher": "ednakrabappel",
+        "start": "2026-10-08T16:20:00",
+        "minutes": 15,
+        "place": "Room 4A",
+        "topic": "Parents' evening"
+      },
+      {
+        "id": "slot000000002",
+        "teacher": "ednakrabappel",
+        "start": "2026-10-08T16:40:00",
+        "minutes": 15,
+        "place": "Room 4A",
+        "topic": "Parents' evening"
+      },
+      {
+        "id": "slot000000003",
+        "teacher": "ednakrabappel",
+        "start": "2026-10-08T17:00:00",
+        "minutes": 15,
+        "place": "Room 4A",
+        "topic": "Parents' evening"
+      },
+      {
+        "id": "slot000000004",
+        "teacher": "ednakrabappel",
+        "start": "2026-10-08T17:20:00",
+        "minutes": 15,
+        "place": "Room 4A",
+        "topic": "Parents' evening"
+      },
+      {
+        "id": "slot000000005",
+        "teacher": "ednakrabappel",
+        "start": "2026-10-08T17:40:00",
+        "minutes": 15,
+        "place": "Room 4A",
+        "topic": "Parents' evening"
+      }
+    ],
+    "events": [
+      {
+        "id": "event00000000",
+        "class": "class4a0000000",
+        "kind": "homework",
+        "title": "Times tables 6 to 9",
+        "subject": "Mathematics",
+        "date": "2026-09-28T00:00:00Z",
+        "notes": "Learn them; a short quiz on Monday.",
+        "hand_in": false,
+        "created_by": "ednakrabappel"
+      },
+      {
+        "id": "event00000001",
+        "class": "class4a0000000",
+        "kind": "homework",
+        "title": "A page about your summer",
+        "subject": "French",
+        "date": "2026-09-30T00:00:00Z",
+        "notes": "Handwritten or typed; hand it in here.",
+        "hand_in": true,
+        "created_by": "ednakrabappel"
+      },
+      {
+        "id": "event00000002",
+        "class": "class4a0000000",
+        "kind": "test",
+        "title": "Numbers to 10 000",
+        "subject": "Mathematics",
+        "date": "2026-10-02T00:00:00Z",
+        "created_by": "ednakrabappel"
+      },
+      {
+        "id": "event00000003",
+        "kind": "holiday",
+        "title": "Autumn holidays",
+        "date": "2026-10-26T00:00:00Z",
+        "notes": "Until 1 November"
+      }
+    ],
+    "albums": [
+      {
+        "id": "album00000000",
+        "title": "First day of school",
+        "date": "2026-09-01T00:00:00Z",
+        "about": "Welcome back, everybody.",
+        "created_by": "ednakrabappel"
+      }
+    ]
+  },
+  "conversations": [
+    {
+      "id": "staffroom",
+      "kind": "channel",
+      "subject": "Staff room",
+      "members": [
+        "ednakrabappel",
+        "elizabethhoov"
+      ],
+      "messages": [
+        {
+          "author": "ednakrabappel",
+          "body": "Reminder: field trip permission slips are due Friday."
+        },
+        {
+          "author": "elizabethhoov",
+          "body": "Noted. I will chase the 4B parents this afternoon."
+        }
+      ]
+    },
+    {
+      "id": "class4a",
+      "kind": "channel",
+      "subject": "Class 4A",
+      "members": [
+        "ednakrabappel",
+        "marjesimpson0"
+      ],
+      "messages": [
+        {
+          "author": "marjesimpson0",
+          "body": "Bart will be out on Thursday morning for a dentist appointment."
+        }
+      ]
+    },
+    {
+      "id": "trip",
+      "kind": "thread",
+      "subject": "Field trip to the power plant",
+      "members": [
+        "ednakrabappel",
+        "marjesimpson0",
+        "elizabethhoov"
+      ],
+      "messages": [
+        {
+          "author": "ednakrabappel",
+          "body": "Dear parents,\n\nClass 4A visits the Springfield Nuclear Power Plant on the 3rd. Permission slips are due Friday.\n\nEdna Krabappel"
+        }
+      ]
+    },
+    {
+      "id": "photos",
+      "kind": "thread",
+      "subject": "Class photographs",
+      "members": [
+        "elizabethhoov",
+        "ednakrabappel",
+        "marjesimpson0"
+      ],
+      "messages": [
+        {
+          "author": "elizabethhoov",
+          "body": "The photographer comes Tuesday. Uniforms, please."
+        }
+      ]
+    }
+  ],
+  "feeds": [
+    {
+      "id": "school",
+      "name": "Springfield Elementary",
+      "description": "News from the school, for everyone.",
+      "icon": "icon:megaphone",
+      "read": "",
+      "post": "@request.auth.roles ~ \"secretariat\"",
+      "pin": "@request.auth.roles ~ \"secretariat\""
+    },
+    {
+      "id": "staffroom",
+      "name": "Staff room",
+      "description": "For the staff only.",
+      "icon": "icon:coffee",
+      "read": "@request.auth.staff = true",
+      "pin": "@request.auth.staff = true"
+    },
+    {
+      "id": "class4a",
+      "name": "4A",
+      "description": "Class 4A: its pupils and the staff.",
+      "icon": "icon:users",
+      "read": "@request.auth.staff = true || @request.auth.class = \"class4a0000000\"",
+      "post": "@request.auth.staff = true || @request.auth.birthday <= @years_ago.10",
+      "pin": "@request.auth.staff = true"
+    },
+    {
+      "id": "class4b",
+      "name": "4B",
+      "description": "Class 4B: its pupils and the staff.",
+      "icon": "icon:users",
+      "read": "@request.auth.staff = true || @request.auth.class = \"class4b0000000\"",
+      "post": "@request.auth.staff = true || @request.auth.birthday <= @years_ago.10",
+      "pin": "@request.auth.staff = true"
+    },
+    {
+      "id": "mathemagic",
+      "name": "Mathemagic",
+      "description": "Puzzles, tricks and the beauty of numbers. For the staff and the maths club.",
+      "icon": "🧮",
+      "read": "@request.auth.staff = true || @request.auth.roles ~ \"mathemagic\"",
+      "pin": "@request.auth.staff = true"
+    },
+    {
+      "id": "geography",
+      "name": "Geography Circle",
+      "description": "Maps, places and field trips. For the staff and the geography circle.",
+      "icon": "🌍",
+      "read": "@request.auth.staff = true || @request.auth.roles ~ \"geography\"",
+      "pin": "@request.auth.staff = true"
+    },
+    {
+      "id": "lostandfound",
+      "name": "Lost and Found",
+      "description": "Lost something at school, or found something? Say so here.",
+      "icon": "🔎",
+      "pin": "@request.auth.staff = true"
+    }
+  ],
+  "settings": {
+    "pages.create": "@request.auth.staff = true",
+    "billing": "{\"manage\": \"@request.auth.roles ~ \\\"finance\\\"\", \"currency\": \"EUR\", \"reference\": \"be\", \"reminders\": {\"after_days\": 0, \"every_days\": 7, \"max\": 3, \"hour\": 8, \"link\": \"/#/billing/{id}\"}}"
+  },
+  "pages": [
+    {
+      "id": "trip4b",
+      "name": "Museum trip — 4B",
+      "icon": "🦕",
+      "description": "Permission slips and payments for Friday's trip to the natural history museum.",
+      "read": "@request.auth.staff = true || @request.auth.class = \"class4b0000000\"",
+      "edit": "@request.auth.staff = true",
+      "created_by": "elizabethhoov",
+      "fields": [
+        {
+          "name": "pupil",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "filter": "roles ~ \"pupil\" && class = \"class4b0000000\"",
+          "cascade_delete": true
+        },
+        {
+          "name": "slip",
+          "type": "select",
+          "values": [
+            "Not sent",
+            "Sent home",
+            "Signed"
+          ]
+        },
+        {
+          "name": "paid",
+          "type": "bool"
+        },
+        {
+          "name": "notes",
+          "type": "text"
+        }
+      ],
+      "rows": [
+        {
+          "pupil": "lisasimpson00",
+          "slip": "Signed",
+          "paid": true,
+          "notes": "Wants to see the trilobites"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "b1",
+          "type": "h2",
+          "text": "Friday, natural history museum"
+        },
+        {
+          "id": "b2",
+          "type": "text",
+          "text": "We leave school at 9:00 by coach and are back by 15:30. Pupils bring a packed lunch, a water bottle and a coat."
+        },
+        {
+          "id": "b3",
+          "type": "callout",
+          "emoji": "💡",
+          "text": "Permission slips are due back by Wednesday. The trip costs 12 €, paid at the office."
+        },
+        {
+          "id": "b4",
+          "type": "h3",
+          "text": "Permission slips"
+        },
+        {
+          "id": "b5",
+          "type": "table"
+        },
+        {
+          "id": "b6",
+          "type": "h3",
+          "text": "To bring"
+        },
+        {
+          "id": "b7",
+          "type": "todo",
+          "text": "Packed lunch",
+          "checked": false
+        },
+        {
+          "id": "b8",
+          "type": "todo",
+          "text": "Water bottle",
+          "checked": false
+        },
+        {
+          "id": "b9",
+          "type": "todo",
+          "text": "A coat, whatever the forecast says",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "id": "trip4a",
+      "name": "Planetarium trip — 4A",
+      "icon": "🔭",
+      "description": "The show, the telescope and the money for next Thursday's visit to the planetarium.",
+      "read": "@request.auth.staff = true || @request.auth.class = \"class4a0000000\"",
+      "edit": "@request.auth.staff = true",
+      "created_by": "ednakrabappel",
+      "fields": [
+        {
+          "name": "pupil",
+          "type": "relation",
+          "relation": "users",
+          "required": true,
+          "filter": "roles ~ \"pupil\" && class = \"class4a0000000\"",
+          "cascade_delete": true
+        },
+        {
+          "name": "slip",
+          "type": "select",
+          "values": [
+            "Not sent",
+            "Sent home",
+            "Signed"
+          ]
+        },
+        {
+          "name": "paid",
+          "type": "bool"
+        },
+        {
+          "name": "notes",
+          "type": "text"
+        }
+      ],
+      "rows": [
+        {
+          "pupil": "bartsimpson00",
+          "slip": "Sent home",
+          "paid": false,
+          "notes": "Asked if the stars can be touched"
+        },
+        {
+          "pupil": "milhousevanho",
+          "slip": "Signed",
+          "paid": true,
+          "notes": "Travel sickness: front seat on the coach"
+        }
+      ],
+      "blocks": [
+        {
+          "id": "b1",
+          "type": "h2",
+          "text": "Thursday, the planetarium"
+        },
+        {
+          "id": "b2",
+          "type": "text",
+          "text": "We leave school at 9:15 by coach for the 10:30 show, \"Our Solar System\", then the telescope workshop. Back by 14:30, in time for the afternoon."
+        },
+        {
+          "id": "b3",
+          "type": "callout",
+          "emoji": "💡",
+          "text": "The trip costs 18,50 € and is on the next school invoice — no cash needed. Permission slips back by Tuesday."
+        },
+        {
+          "id": "b4",
+          "type": "h3",
+          "text": "Permission slips"
+        },
+        {
+          "id": "b5",
+          "type": "table"
+        },
+        {
+          "id": "b6",
+          "type": "h3",
+          "text": "To bring"
+        },
+        {
+          "id": "b7",
+          "type": "todo",
+          "text": "Packed lunch — we eat in the park by the dome",
+          "checked": false
+        },
+        {
+          "id": "b8",
+          "type": "todo",
+          "text": "Water bottle",
+          "checked": false
+        },
+        {
+          "id": "b9",
+          "type": "todo",
+          "text": "A question for the astronomer",
+          "checked": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "name": "@sluurp/client",
+  "private": true,
+  "description": "Sluurp's client: collections, auth, files, realtime, live queries and sync, end-to-end encryption.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./sync": {
+      "types": "./sync.d.ts",
+      "default": "./sync.js"
+    },
+    "./e2e": {
+      "types": "./e2e.d.ts",
+      "default": "./e2e.js"
+    },
+    "./i18n": {
+      "types": "./i18n.d.ts",
+      "default": "./i18n.js"
+    },
+    "./palettes": {
+      "types": "./palettes.d.ts",
+      "default": "./palettes.js"
+    },
+    "./cursors": {
+      "types": "./cursors.d.ts",
+      "default": "./cursors.js"
+    },
+    "./schema": {
+      "types": "./schema.d.ts",
+      "default": "./schema.js"
+    },
+    "./live": {
+      "types": "./live.d.ts",
+      "default": "./live.js"
+    },
+    "./rpc": "./rpc.js",
+    "./serial": "./serial.js",
+    "./test": {
+      "types": "./test.d.ts",
+      "default": "./test.js"
+    }
+  },
+  "types": "./index.d.ts",
+  "peerDependencies": {
+    "@sluurp/twist": ">=0.5.0-alpha.0"
+  },
+  "peerDependenciesMeta": {
+    "@sluurp/twist": {
+      "optional": true
+    }
+  },
+  "license": "MIT"
+}

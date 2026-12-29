@@ -1,0 +1,5 @@
+{
+  "//": "Baselines the CI gates hold the tree to (scripts/coverage-gate.mjs, scripts/typecheck-gate.mjs): Rust line coverage may not fall, TypeScript errors may not rise. Raise or lower them when CI says so.",
+  "rust": 71.56,
+  "tsc": 84
+}

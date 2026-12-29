@@ -1,0 +1,22 @@
+{
+  "name": "{{name}}",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "sluurp serve --public .",
+    "test": "sluurp test --public ."
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.8.0",
+    "@sluurp/twist": "github:SluurpHQ/twist",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cn": "^0.4.0",
+    "lucide-react": "^1.52.0",
+    "tailwind-merge": "^3.7.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "shadcn": "^4.21.3"
+  }
+}

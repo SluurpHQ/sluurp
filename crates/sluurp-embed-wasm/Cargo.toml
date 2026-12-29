@@ -1,0 +1,18 @@
+[package]
+name = "sluurp-embed-wasm"
+version = "0.1.0"
+edition = "2024"
+description = "sluurp-embed as a WebAssembly module kept by Sluurp.wasm.keep: the AI plugin's embeddings from a GGUF file."
+license-file = "../../LICENSE"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+sluurp-embed = { path = "../sluurp-embed", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

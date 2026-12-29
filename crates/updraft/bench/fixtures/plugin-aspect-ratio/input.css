@@ -1,0 +1,2 @@
+@import "tailwindcss";
+@plugin "../../plugins/node_modules/@tailwindcss/aspect-ratio";

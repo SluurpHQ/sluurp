@@ -1,0 +1,44 @@
+{
+  "locales": [
+    "en",
+    "fr",
+    "ro",
+    "de"
+  ],
+  "security.password-changed.subject": {
+    "en": "Your password was changed — {app}",
+    "fr": "Votre mot de passe a été modifié — {app}",
+    "ro": "Parola ta a fost schimbată — {app}",
+    "de": "Dein Passwort wurde geändert — {app}"
+  },
+  "security.password-changed.body": {
+    "en": "The password of your {app} account was changed {how}.\n\nWhen: {when}\nIP address: {ip}\nLocation: {location}\nDevice: {device}\n\nIf this was you, there is nothing to do.\n\nIf it was not you, set a new password now. This link works once, for {minutes} minutes:\n{link}\n\nSetting a new password signs everyone out of your account, on every device.\n",
+    "fr": "Le mot de passe de votre compte {app} a été modifié {how}.\n\nQuand : {when}\nAdresse IP : {ip}\nLieu : {location}\nAppareil : {device}\n\nSi c'était vous, il n'y a rien à faire.\n\nSi ce n'était pas vous, choisissez un nouveau mot de passe maintenant. Ce lien fonctionne une fois, pendant {minutes} minutes :\n{link}\n\nUn nouveau mot de passe déconnecte tout le monde de votre compte, sur tous les appareils.\n",
+    "ro": "Parola contului tău {app} a fost schimbată {how}.\n\nCând: {when}\nAdresa IP: {ip}\nLocul: {location}\nDispozitivul: {device}\n\nDacă ai fost tu, nu e nimic de făcut.\n\nDacă nu ai fost tu, alege acum o parolă nouă. Linkul funcționează o singură dată, timp de {minutes} minute:\n{link}\n\nO parolă nouă deconectează pe toată lumea de pe contul tău, pe toate dispozitivele.\n",
+    "de": "Das Passwort deines {app}-Kontos wurde {how} geändert.\n\nWann: {when}\nIP-Adresse: {ip}\nOrt: {location}\nGerät: {device}\n\nWarst du das, ist nichts zu tun.\n\nWarst du es nicht, wähle jetzt ein neues Passwort. Der Link funktioniert einmal, {minutes} Minuten lang:\n{link}\n\nEin neues Passwort meldet alle von deinem Konto ab, auf jedem Gerät.\n"
+  },
+  "security.by.owner": {
+    "en": "from your account",
+    "fr": "depuis votre compte",
+    "ro": "din contul tău",
+    "de": "über dein Konto"
+  },
+  "security.by.administrator": {
+    "en": "by an administrator",
+    "fr": "par un administrateur",
+    "ro": "de un administrator",
+    "de": "von einem Administrator"
+  },
+  "security.by.reset-link": {
+    "en": "with a password reset link",
+    "fr": "avec un lien de réinitialisation",
+    "ro": "cu un link de resetare a parolei",
+    "de": "mit einem Link zum Zurücksetzen"
+  },
+  "security.unknown": {
+    "en": "unknown",
+    "fr": "inconnu",
+    "ro": "necunoscut",
+    "de": "unbekannt"
+  }
+}

@@ -1,0 +1,14 @@
+﻿@import "tailwindcss";
+
+@theme {
+  --color-x: #123;
+  --font-y:
+    a, b,
+    c;
+}
+
+.a {
+  @apply p-2 text-x;
+  /* c */
+  color: red;
+}

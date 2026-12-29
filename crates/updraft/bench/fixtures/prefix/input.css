@@ -1,0 +1,9 @@
+@import "tailwindcss" prefix(tw) important;
+
+@theme {
+  --color-accent: #0ea5e9;
+}
+
+.legacy {
+  @apply tw:flex tw:hover:bg-accent/40;
+}

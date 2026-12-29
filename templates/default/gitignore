@@ -1,0 +1,4 @@
+node_modules/
+sluurp_data/
+.sluurp/
+dist/

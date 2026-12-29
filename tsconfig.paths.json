@@ -1,0 +1,76 @@
+{
+  "//": [
+    "Written by the server (src/tsconfig_paths.rs) from the import map pages get, and the",
+    "vendored packages' own tsconfig.paths.json: not to be edited. tsconfig.json extends it."
+  ],
+  "compilerOptions": {
+    "paths": {
+      "@sluurp/twist/signals": [
+        "./types/sluurp-reactive.d.ts"
+      ],
+      "sluurp": [
+        "./types/sluurp-client.d.ts"
+      ],
+      "sluurp/ai": [
+        "../sluurp-plugins/ai/client/index.ts"
+      ],
+      "sluurp/ai/*": [
+        "../sluurp-plugins/ai/client/*"
+      ],
+      "sluurp/blocks": [
+        "../sluurp-plugins/blocks/client/index.ts"
+      ],
+      "sluurp/blocks/*": [
+        "../sluurp-plugins/blocks/client/*"
+      ],
+      "sluurp/commerce/*": [
+        "../sluurp-plugins/commerce/client/*"
+      ],
+      "sluurp/content": [
+        "../sluurp-plugins/content/client/index.ts"
+      ],
+      "sluurp/content/*": [
+        "../sluurp-plugins/content/client/*"
+      ],
+      "sluurp/conversations": [
+        "../sluurp-plugins/conversations/client/index.js"
+      ],
+      "sluurp/conversations/*": [
+        "../sluurp-plugins/conversations/client/*"
+      ],
+      "sluurp/forms": [
+        "../sluurp-plugins/forms/client/index.ts"
+      ],
+      "sluurp/forms/*": [
+        "../sluurp-plugins/forms/client/*"
+      ],
+      "sluurp/jitsi": [
+        "../sluurp-plugins/jitsi/client/index.tsx"
+      ],
+      "sluurp/jitsi/*": [
+        "../sluurp-plugins/jitsi/client/*"
+      ],
+      "sluurp/live": [
+        "./client/sluurp-live.js"
+      ],
+      "sluurp/pins": [
+        "../sluurp-plugins/pins/client/index.ts"
+      ],
+      "sluurp/pins/*": [
+        "../sluurp-plugins/pins/client/*"
+      ],
+      "sluurp/server": [
+        "./types/sluurp-server.d.ts"
+      ],
+      "sluurp/social": [
+        "../sluurp-plugins/social/client/index.js"
+      ],
+      "sluurp/social/*": [
+        "../sluurp-plugins/social/client/*"
+      ],
+      "sluurp/test": [
+        "./client/sluurp-test.ts"
+      ]
+    }
+  }
+}

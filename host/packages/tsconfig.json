@@ -1,0 +1,22 @@
+{
+  "//": "The packages' declarations, emitted by pack.ts: each package's .ts sources to .d.ts beside them.",
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "noCheck": true,
+    "types": [],
+    "paths": {
+      "@sluurp/twist/signals": ["../../types/sluurp-reactive.d.ts"],
+      "@sluurp/client": ["./client/index.d.ts"],
+      "@sluurp/client/*": ["./client/*"]
+    }
+  },
+  "files": ["client/sync.ts", "client/e2e.ts", "client/i18n.ts", "client/palettes.ts", "client/cursors.ts", "client/schema.ts", "client/test.ts", "react/index.ts"]
+}

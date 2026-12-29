@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="/out.css" />
+  </head>
+  <body class="min-h-dvh bg-surface font-sans text-gray-950 antialiased selection:bg-brand-500/20 dark:bg-gray-950 dark:text-white">
+    <nav class="sticky top-0 z-40 flex h-14 items-center gap-6 border-b border-black/5 bg-white/75 px-4 backdrop-blur-md supports-[backdrop-filter]:bg-white/60 sm:px-6 lg:px-8">
+      <a class="text-sm/6 font-medium text-gray-700 hover:text-gray-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500" href="/">Home</a>
+      <input type="checkbox" class="peer size-4 appearance-none rounded border border-gray-300 checked:border-brand-500 checked:bg-brand-500 indeterminate:bg-gray-300" />
+      <label class="peer-checked:text-brand-500 peer-disabled:cursor-not-allowed">Remember</label>
+    </nav>
+    <main class="mx-auto max-w-7xl space-y-12 px-4 py-16 sm:px-6 lg:px-8 @container">
+      <h1 class="@lg:text-5xl @max-md:text-2xl bg-linear-to-r/oklch from-brand-500 to-pink-500 bg-clip-text text-transparent">Title</h1>
+      <ul class="divide-y divide-gray-100 *:py-3 first:*:pt-0 last:*:pb-0">
+        <li class="flex justify-between gap-x-6 odd:bg-gray-50 even:bg-white">One</li>
+        <li class="before:content-['→'] before:mr-2 after:ml-auto">Two</li>
+      </ul>
+      <div class="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-[clamp(1rem,2vw,2rem)] -translate-y-1/2 rotate-[-2deg] skew-x-3">
+        <img class="aspect-video w-full rounded-lg object-cover shadow-lg shadow-black/10 ring-1 ring-black/5" src="a.png" alt="" />
+      </div>
+      <p class="text-balance text-pretty first-letter:text-4xl first-line:uppercase indent-8 decoration-wavy decoration-red-500/50">Text</p>
+      <table class="w-full table-fixed border-collapse text-left text-sm/6 tabular-nums">
+        <tr class="hover:bg-gray-50 nth-3:bg-gray-100 not-last:border-b">
+          <td class="truncate py-2 pr-8 [@media(hover:hover)]:hover:text-brand-500">Cell</td>
+        </tr>
+      </table>
+      <form class="space-y-6 invalid:border-red-500 user-invalid:ring-red-500 in-data-open:block">
+        <input class="block w-full rounded-md px-3 py-1.5 text-base outline-1 -outline-offset-1 outline-gray-300 placeholder:text-gray-400 focus:outline-2 focus:-outline-offset-2 focus:outline-brand-500 sm:text-sm/6 disabled:cursor-not-allowed disabled:bg-gray-50" placeholder="Email" />
+      </form>
+      <div class="hidden print:block forced-colors:border contrast-more:border-black portrait:flex landscape:grid ltr:ml-2 rtl:mr-2 starting:opacity-0 inert:opacity-50 open:block"></div>
+    </main>
+  </body>
+</html>

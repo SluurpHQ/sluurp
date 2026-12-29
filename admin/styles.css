@@ -1,0 +1,13 @@
+/* Sluurp's admin: the kit's theme and components, and the little the admin needs of its own. */
+@import "../kit/styles.css";
+@source "../kit/components";
+@source "../kit/lib";
+@source "../kit/hooks";
+/* Its own screens: the stylesheet is made elsewhere, so their folder is not found by itself. */
+@source ".";
+
+html, body { height: 100%; }
+body { overscroll-behavior: none; }
+/* Layout answers to the room it has: the page beside the sidebar is a container, the body one too, for what opens
+   over the page. */
+#page, body { container-type: inline-size; }

@@ -1,0 +1,6 @@
+# A shell script with CRLF endings is one the shell cannot read: the
+# carriage return becomes part of the last word on every line.
+*.sh text eol=lf
+# Vendored files are recorded by SHA-256 in vendor.json; line-ending
+# conversion would change the bytes and fail `sluurp vendor check`.
+**/vendor/** -text

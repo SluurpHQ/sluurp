@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "types": ["bun", "@sluurp/twist/solid-types"],
+    "paths": {
+      "@/*": ["./*"],
+      "@sluurp/client": ["./.sluurp/packages/client/index.d.ts"],
+      "@sluurp/client/*": ["./.sluurp/packages/client/*"],
+      "@sluurp/react": ["./.sluurp/packages/react/index.d.ts"]
+    }
+  },
+  "exclude": ["node_modules", ".sluurp"]
+}

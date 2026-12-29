@@ -1,0 +1,21 @@
+[package]
+name = "sluurp-look"
+version = "0.1.0"
+edition = "2024"
+description = "What a screenshot's layout measures: surfaces, padding, gaps, alignment, spacing rhythm, and what is nearly in line."
+license-file = "../../LICENSE"
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[[bin]]
+name = "sluurp-look"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

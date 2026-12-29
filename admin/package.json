@@ -1,0 +1,27 @@
+{
+  "name": "@sluurp/admin",
+  "private": true,
+  "type": "module",
+  "description": "Sluurp's admin, in React on the kit: collections, data, logs and the server's settings.",
+  "dependencies": {
+    "@base-ui/react": "^1.8.0",
+    "@shadcn/react": "^0.3.1",
+    "@sluurp/twist": "github:SluurpHQ/twist",
+    "class-variance-authority": "^0.7.1",
+    "cmdk": "^1.1.1",
+    "cn": "^0.4.0",
+    "date-fns": "^4.4.0",
+    "lucide-react": "^1.52.0",
+    "react": "^19.3.0",
+    "react-day-picker": "^10.0.2",
+    "react-dom": "^19.3.0",
+    "react-resizable-panels": "^4.14.2",
+    "recharts": "3.8.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "shadcn": "^4.21.2"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "sluurp",
+  "private": true,
+  "description": "Sluurp's own browser code: the UI kit and the admin built from it, one set of packages for both.",
+  "workspaces": ["kit", "admin"],
+  "//": "React here too: Bun's dev server, started in this folder for the admin, hot-updates React only when React is found from it.",
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/react": "~19.3.4",
+    "@types/react-dom": "~19.3.0"
+  }
+}
