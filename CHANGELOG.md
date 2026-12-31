@@ -2,7 +2,7 @@
 
 What is new in Sluurp. Versions follow [semantic versioning](https://semver.org).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-29
 
 - **Built on Bun.** One executable: Bun runs your server code, bundles your pages and installs your packages; Sluurp's core is compiled in.
 - **No flash of unstyled content.** A component's `<link rel="stylesheet" precedence>` holds the update that brings it in until its CSS has loaded, as React does.
